@@ -63,8 +63,11 @@ async function showPairingWindow() {
     });
     const secondsLeft = Math.max(0, Math.round((expiresAt - Date.now()) / 1000));
     const win = new electron_1.BrowserWindow({
+        // Maße gelten für den Inhalt ohne Titelleiste; vorher war das Fenster
+        // dadurch zu niedrig und zeigte einen Scrollbalken.
         width: 380,
         height: 560,
+        useContentSize: true,
         resizable: false,
         minimizable: false,
         maximizable: false,
