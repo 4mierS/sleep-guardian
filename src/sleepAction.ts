@@ -15,7 +15,7 @@ export function lockWorkstation() {
 export function triggerSleepOrShutdown() {
   if (config.action === "shutdown") {
     // /s = shutdown, /t 0 = sofort
-    execFile("shutdown.exe", ["/s", "/t", "0"], (err) => {
+    execFile("shutdown.exe", ["/s", "/t", "0"], { windowsHide: true }, (err) => {
       if (err) console.error("[power] Shutdown fehlgeschlagen:", err);
     });
   } else {

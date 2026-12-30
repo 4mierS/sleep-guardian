@@ -24,7 +24,7 @@ async function getNetworkDownloadBytesPerSec() {
             "-NonInteractive",
             "-Command",
             psScript,
-        ]);
+        ], { windowsHide: true });
         const value = parseFloat(stdout.trim());
         return Number.isFinite(value) ? value : 0;
     }

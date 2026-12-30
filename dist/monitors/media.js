@@ -40,7 +40,7 @@ async function isMediaPlaying() {
             "-NonInteractive",
             "-Command",
             PS_SCRIPT,
-        ]);
+        ], { windowsHide: true });
         return stdout.trim().toLowerCase() === "true";
     }
     catch (err) {

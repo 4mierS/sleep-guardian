@@ -1,6 +1,7 @@
-import * as dotenv from "dotenv";
-dotenv.config();
+// Muss zuerst kommen: lädt die .env, bevor config.ts sie liest.
+import { createDefaultEnv, envExists, envPath, importEnv, unloadEnv } from "./env";
 
+import { execFile } from "child_process";
 import { app, Tray, Menu, nativeImage, Notification, dialog, powerMonitor } from "electron";
 import { Guardian, StatusSnapshot } from "./state";
 import { RemoteControl, RemoteCommand } from "./remote";
@@ -11,6 +12,11 @@ import { ICON_IDLE, ICON_ACTIVE, ICON_COUNTDOWN, ICON_SLEEPING } from "./icons";
 
 // Läuft ohne Dock-Icon / Fenster, nur Tray
 app.dock?.hide();
+
+// Muss mit "appId" in package.json übereinstimmen: Windows ordnet darüber
+// Benachrichtigungen zu, und der Autostart-Eintrag heißt so.
+const APP_ID = "com.sleepguardian.app";
+app.setAppUserModelId(APP_ID);
 
 let tray: Tray | null = null;
 const guardian = new Guardian();
@@ -104,8 +110,85 @@ function buildMenu() {
       click: () => void revokeAllPhones(),
     },
     { type: "separator" },
+    ...(app.isPackaged ? settingsItems() : []),
     { label: "Beenden", click: () => app.quit() },
   ]);
+}
+
+/** Nur in der installierten App: beim Entwickeln regelt das die lokale .env. */
+function settingsItems(): Electron.MenuItemConstructorOptions[] {
+  return [
+    {
+      label: "Mit Windows starten",
+      type: "checkbox",
+      checked: app.getLoginItemSettings().executableWillLaunchAtLogin,
+      click: (item) => app.setLoginItemSettings({ openAtLogin: item.checked }),
+    },
+    {
+      label: "Einstellungen",
+      submenu: [
+        { label: "Bearbeiten", click: openSettings },
+        { label: "Aus .env-Datei übernehmen …", click: () => void chooseEnvFile() },
+      ],
+    },
+    { label: "Neu starten", click: restart },
+    { type: "separator" },
+  ];
+}
+
+function restart() {
+  unloadEnv();
+  app.relaunch();
+  app.quit();
+}
+
+function openSettings() {
+  if (!envExists()) createDefaultEnv();
+  // Fest Notepad: für ".env" ist unter Windows kein Programm hinterlegt.
+  execFile("notepad.exe", [envPath], (err) => {
+    if (err) console.error("[settings] Notepad ließ sich nicht öffnen:", err);
+  });
+}
+
+/** Übernimmt eine .env und startet neu. false = abgebrochen oder ungültig. */
+async function chooseEnvFile(): Promise<boolean> {
+  const { canceled, filePaths } = await dialog.showOpenDialog({
+    title: "Vorhandene .env auswählen",
+    properties: ["openFile", "showHiddenFiles"],
+    filters: [{ name: "Alle Dateien", extensions: ["*"] }],
+  });
+  if (canceled) return false;
+
+  try {
+    importEnv(filePaths[0]);
+  } catch (err) {
+    dialog.showErrorBox("Einstellungen nicht übernommen", String(err));
+    return false;
+  }
+  restart();
+  return true;
+}
+
+/** Erster Start nach der Installation. true = App startet gerade neu. */
+async function firstRun(): Promise<boolean> {
+  app.setLoginItemSettings({ openAtLogin: true });
+
+  const { response } = await dialog.showMessageBox({
+    type: "info",
+    buttons: [".env auswählen", "Ohne starten"],
+    defaultId: 0,
+    cancelId: 1,
+    title: "Sleep Guardian",
+    message: "Sleep Guardian ist installiert.",
+    detail:
+      "Die App läuft unten rechts neben der Uhr und startet ab jetzt mit Windows.\n\n" +
+      "Hast du schon eine .env aus dem alten sleep-guardian-Ordner? Dann wähle sie aus, " +
+      "damit die Handy-Steuerung weiter funktioniert. Das geht auch später im Tray-Menü.",
+  });
+
+  if (response === 0 && (await chooseEnvFile())) return true;
+  createDefaultEnv();
+  return false;
 }
 
 /** Holt einen Einmal-Code und zeigt ihn als QR. */
@@ -193,10 +276,15 @@ function handleSnapshot(snapshot: StatusSnapshot) {
   refreshTray();
 }
 
-app.whenReady().then(() => {
+async function startApp() {
+  await app.whenReady();
+  if (app.isPackaged && !envExists() && (await firstRun())) return;
+
   tray = new Tray(iconFor("active"));
   tray.setToolTip("Sleep Guardian");
   tray.setContextMenu(buildMenu());
+  // Unter Windows öffnet sonst nur der Rechtsklick das Menü.
+  tray.on("click", () => tray?.popUpContextMenu());
 
   guardian.onUpdate(handleSnapshot);
   guardian.start();
@@ -207,7 +295,20 @@ app.whenReady().then(() => {
 
   remote.onCommand(applyRemoteCommand);
   remote.start();
-});
+}
+
+// Zwei Instanzen würden unabhängig voneinander herunterzählen.
+if (app.requestSingleInstanceLock()) {
+  app.on("second-instance", () => {
+    new Notification({
+      title: "Sleep Guardian läuft schon",
+      body: "Du findest das Symbol unten rechts neben der Uhr.",
+    }).show();
+  });
+  void startApp();
+} else {
+  app.quit();
+}
 
 app.on("before-quit", () => {
   guardian.stop();

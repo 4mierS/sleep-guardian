@@ -11,39 +11,41 @@ Tray-Icon zeigt den Status farblich: grün = aktiv, grau = idle (Countdown
 läuft), orange = letzte 60s vor dem Sleep (abbrechbar), rot = Sleep wird
 ausgelöst.
 
-## Setup
+## Installieren
+
+1. `Sleep-Guardian-Setup.exe` doppelklicken. Der Installer ist nicht
+   signiert, deshalb warnt Windows eventuell: **Weitere Informationen →
+   Trotzdem ausführen**.
+2. Beim ersten Start die bisherige `.env` auswählen, falls vorhanden. Ohne
+   sie läuft die App rein lokal, also ohne Handy-Steuerung.
+
+Danach startet die App mit Windows und sitzt unten rechts neben der Uhr. Ein
+Klick auf das Symbol öffnet das Menü, dort lassen sich auch der Autostart
+abschalten und die Einstellungen ändern (danach **Neu starten** wählen).
+
+Die Einstellungen liegen in `%APPDATA%\Sleep Guardian\.env` und bleiben bei
+Updates erhalten. Für ein Update einfach den neuen Installer ausführen.
+
+Wer die App bisher per Aufgabenplanung gestartet hat, sollte den alten
+Eintrag löschen, sonst startet zusätzlich die alte Version.
+
+## Installer bauen
 
 ```bash
-cd sleep-guardian
+npm install
+npm run dist      # -> release/Sleep-Guardian-Setup.exe
+```
+
+## Entwickeln
+
+```bash
 npm install
 cp .env.example .env
-# .env anpassen, siehe unten
 npm start
 ```
 
-`npm start` kompiliert TypeScript und startet Electron. Für Autostart beim
-Windows-Login: Task Scheduler-Eintrag anlegen, der `npm start` (bzw. besser:
-die gepackte .exe, siehe unten) beim Login ausführt — läuft nur im Tray,
-kein sichtbares Fenster.
-
-### ENV laden
-
-Electron liest `.env` nicht automatisch selbst — `dotenv` übernimmt das in
-`main.ts`. Wenn du die App über den Task Scheduler startest, stell sicher,
-dass das Arbeitsverzeichnis auf den `sleep-guardian`-Ordner zeigt, damit
-`.env` gefunden wird (Task Scheduler: "Start in" Feld setzen).
-
-### Als .exe packen (optional)
-
-Für echten Autostart ohne offene Konsole lohnt sich `electron-builder`:
-
-```bash
-npm install --save-dev electron-builder
-npx electron-builder --win --dir
-```
-
-Danach die erzeugte `.exe` im Task Scheduler bei "An-/Abmeldung" starten
-lassen.
+So gestartet gilt die `.env` im Projektordner. Autostart und Einstellungen
+im Menü gibt es nur in der installierten App.
 
 ## Konfiguration (.env)
 

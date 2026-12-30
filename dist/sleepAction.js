@@ -18,7 +18,7 @@ function lockWorkstation() {
 function triggerSleepOrShutdown() {
     if (config_1.config.action === "shutdown") {
         // /s = shutdown, /t 0 = sofort
-        (0, child_process_1.execFile)("shutdown.exe", ["/s", "/t", "0"], (err) => {
+        (0, child_process_1.execFile)("shutdown.exe", ["/s", "/t", "0"], { windowsHide: true }, (err) => {
             if (err)
                 console.error("[power] Shutdown fehlgeschlagen:", err);
         });

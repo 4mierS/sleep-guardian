@@ -44,7 +44,9 @@ const execFileAsync = (0, util_1.promisify)(child_process_1.execFile);
 /** Prüft per tasklist, ob einer der Steam-Prozesse läuft. */
 async function isSteamRunning() {
     try {
-        const { stdout } = await execFileAsync("tasklist.exe", ["/FO", "CSV", "/NH"]);
+        const { stdout } = await execFileAsync("tasklist.exe", ["/FO", "CSV", "/NH"], {
+            windowsHide: true,
+        });
         const lower = stdout.toLowerCase();
         return config_1.config.steamProcessNames.some((name) => lower.includes(name.toLowerCase()));
     }

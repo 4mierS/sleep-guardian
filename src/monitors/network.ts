@@ -22,7 +22,7 @@ export async function getNetworkDownloadBytesPerSec(): Promise<number> {
       "-NonInteractive",
       "-Command",
       psScript,
-    ]);
+    ], { windowsHide: true });
     const value = parseFloat(stdout.trim());
     return Number.isFinite(value) ? value : 0;
   } catch (err) {

@@ -1,40 +1,8 @@
 "use strict";
-var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
-    if (k2 === undefined) k2 = k;
-    var desc = Object.getOwnPropertyDescriptor(m, k);
-    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
-      desc = { enumerable: true, get: function() { return m[k]; } };
-    }
-    Object.defineProperty(o, k2, desc);
-}) : (function(o, m, k, k2) {
-    if (k2 === undefined) k2 = k;
-    o[k2] = m[k];
-}));
-var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
-    Object.defineProperty(o, "default", { enumerable: true, value: v });
-}) : function(o, v) {
-    o["default"] = v;
-});
-var __importStar = (this && this.__importStar) || (function () {
-    var ownKeys = function(o) {
-        ownKeys = Object.getOwnPropertyNames || function (o) {
-            var ar = [];
-            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
-            return ar;
-        };
-        return ownKeys(o);
-    };
-    return function (mod) {
-        if (mod && mod.__esModule) return mod;
-        var result = {};
-        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
-        __setModuleDefault(result, mod);
-        return result;
-    };
-})();
 Object.defineProperty(exports, "__esModule", { value: true });
-const dotenv = __importStar(require("dotenv"));
-dotenv.config();
+// Muss zuerst kommen: lädt die .env, bevor config.ts sie liest.
+const env_1 = require("./env");
+const child_process_1 = require("child_process");
 const electron_1 = require("electron");
 const state_1 = require("./state");
 const remote_1 = require("./remote");
@@ -44,6 +12,10 @@ const pairing_1 = require("./pairing");
 const icons_1 = require("./icons");
 // Läuft ohne Dock-Icon / Fenster, nur Tray
 electron_1.app.dock?.hide();
+// Muss mit "appId" in package.json übereinstimmen: Windows ordnet darüber
+// Benachrichtigungen zu, und der Autostart-Eintrag heißt so.
+const APP_ID = "com.sleepguardian.app";
+electron_1.app.setAppUserModelId(APP_ID);
 let tray = null;
 const guardian = new state_1.Guardian();
 const remote = new remote_1.RemoteControl();
@@ -131,8 +103,81 @@ function buildMenu() {
             click: () => void revokeAllPhones(),
         },
         { type: "separator" },
+        ...(electron_1.app.isPackaged ? settingsItems() : []),
         { label: "Beenden", click: () => electron_1.app.quit() },
     ]);
+}
+/** Nur in der installierten App: beim Entwickeln regelt das die lokale .env. */
+function settingsItems() {
+    return [
+        {
+            label: "Mit Windows starten",
+            type: "checkbox",
+            checked: electron_1.app.getLoginItemSettings().executableWillLaunchAtLogin,
+            click: (item) => electron_1.app.setLoginItemSettings({ openAtLogin: item.checked }),
+        },
+        {
+            label: "Einstellungen",
+            submenu: [
+                { label: "Bearbeiten", click: openSettings },
+                { label: "Aus .env-Datei übernehmen …", click: () => void chooseEnvFile() },
+            ],
+        },
+        { label: "Neu starten", click: restart },
+        { type: "separator" },
+    ];
+}
+function restart() {
+    (0, env_1.unloadEnv)();
+    electron_1.app.relaunch();
+    electron_1.app.quit();
+}
+function openSettings() {
+    if (!(0, env_1.envExists)())
+        (0, env_1.createDefaultEnv)();
+    // Fest Notepad: für ".env" ist unter Windows kein Programm hinterlegt.
+    (0, child_process_1.execFile)("notepad.exe", [env_1.envPath], (err) => {
+        if (err)
+            console.error("[settings] Notepad ließ sich nicht öffnen:", err);
+    });
+}
+/** Übernimmt eine .env und startet neu. false = abgebrochen oder ungültig. */
+async function chooseEnvFile() {
+    const { canceled, filePaths } = await electron_1.dialog.showOpenDialog({
+        title: "Vorhandene .env auswählen",
+        properties: ["openFile", "showHiddenFiles"],
+        filters: [{ name: "Alle Dateien", extensions: ["*"] }],
+    });
+    if (canceled)
+        return false;
+    try {
+        (0, env_1.importEnv)(filePaths[0]);
+    }
+    catch (err) {
+        electron_1.dialog.showErrorBox("Einstellungen nicht übernommen", String(err));
+        return false;
+    }
+    restart();
+    return true;
+}
+/** Erster Start nach der Installation. true = App startet gerade neu. */
+async function firstRun() {
+    electron_1.app.setLoginItemSettings({ openAtLogin: true });
+    const { response } = await electron_1.dialog.showMessageBox({
+        type: "info",
+        buttons: [".env auswählen", "Ohne starten"],
+        defaultId: 0,
+        cancelId: 1,
+        title: "Sleep Guardian",
+        message: "Sleep Guardian ist installiert.",
+        detail: "Die App läuft unten rechts neben der Uhr und startet ab jetzt mit Windows.\n\n" +
+            "Hast du schon eine .env aus dem alten sleep-guardian-Ordner? Dann wähle sie aus, " +
+            "damit die Handy-Steuerung weiter funktioniert. Das geht auch später im Tray-Menü.",
+    });
+    if (response === 0 && (await chooseEnvFile()))
+        return true;
+    (0, env_1.createDefaultEnv)();
+    return false;
 }
 /** Holt einen Einmal-Code und zeigt ihn als QR. */
 async function pairPhone() {
@@ -204,10 +249,15 @@ function handleSnapshot(snapshot) {
     }
     refreshTray();
 }
-electron_1.app.whenReady().then(() => {
+async function startApp() {
+    await electron_1.app.whenReady();
+    if (electron_1.app.isPackaged && !(0, env_1.envExists)() && (await firstRun()))
+        return;
     tray = new electron_1.Tray(iconFor("active"));
     tray.setToolTip("Sleep Guardian");
     tray.setContextMenu(buildMenu());
+    // Unter Windows öffnet sonst nur der Rechtsklick das Menü.
+    tray.on("click", () => tray?.popUpContextMenu());
     guardian.onUpdate(handleSnapshot);
     guardian.start();
     // Nach Sleep/Hibernate läuft der Prozess mit veralteten Idle-Zeitstempeln
@@ -215,7 +265,20 @@ electron_1.app.whenReady().then(() => {
     electron_1.powerMonitor.on("resume", () => guardian.notifySystemResume());
     remote.onCommand(applyRemoteCommand);
     remote.start();
-});
+}
+// Zwei Instanzen würden unabhängig voneinander herunterzählen.
+if (electron_1.app.requestSingleInstanceLock()) {
+    electron_1.app.on("second-instance", () => {
+        new electron_1.Notification({
+            title: "Sleep Guardian läuft schon",
+            body: "Du findest das Symbol unten rechts neben der Uhr.",
+        }).show();
+    });
+    void startApp();
+}
+else {
+    electron_1.app.quit();
+}
 electron_1.app.on("before-quit", () => {
     guardian.stop();
     remote.stop();

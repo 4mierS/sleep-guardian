@@ -14,6 +14,7 @@ Renderer-Prozess — alles läuft im Main-Prozess (`dist/main.js`).
 npm run build   # tsc -p .  (src/ -> dist/)
 npm run dev     # tsc -w
 npm start       # build + electron .
+npm run dist    # build + Installer nach release/ (unter Linux: Wine nötig)
 ```
 
 Kein Test-Setup, kein Linter im Repo. Änderungen werden durch `npm run build`
@@ -46,6 +47,8 @@ Tray-UI und Control-Plane.
   `/api/agent/heartbeat` alle `heartbeatIntervalMs`, schickt den Snapshot mit
   und bekommt in der Antwort `commands[]` zurück, die `main.ts` auf
   Guardian-Methoden mappt. Bewusst nur ausgehend — kein offener Port am PC.
+- `src/env.ts` — lädt die `.env` (installiert: `%APPDATA%\Sleep Guardian`,
+  sonst Projektordner). Muss in `main.ts` der erste Import bleiben.
 - `src/config.ts` — alle ENV-Werte an einer Stelle. `config.action` wird zur
   Laufzeit von `setAction()` überschrieben; ansonsten ist `config` read-only
   zu behandeln.
@@ -65,7 +68,8 @@ Die Control-Plane (Server + Handy-Oberfläche) liegt in einem separaten Repo:
   lokal. Nie hart failen, weil eine optionale ENV fehlt.
 - Kommentare und Log-Ausgaben sind auf Deutsch, Bezeichner auf Englisch.
 - Externe Prozesse immer per `execFile` mit Argument-Array aufrufen, nicht
-  `exec` mit zusammengebautem String.
+  `exec` mit zusammengebautem String. Konsolenprogramme immer mit
+  `windowsHide: true`, sonst blitzt in der installierten App ein Fenster auf.
 - `dist/` ist eingecheckt; nach Änderungen an `src/` also mitbauen und
   committen, sonst läuft der Agent auf altem Stand.
 

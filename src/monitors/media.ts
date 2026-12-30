@@ -40,7 +40,7 @@ export async function isMediaPlaying(): Promise<boolean> {
       "-NonInteractive",
       "-Command",
       PS_SCRIPT,
-    ]);
+    ], { windowsHide: true });
     return stdout.trim().toLowerCase() === "true";
   } catch (err) {
     console.error("[media] Konnte SMTC-Status nicht lesen:", err);
